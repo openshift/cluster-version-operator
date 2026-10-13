@@ -3,9 +3,11 @@ package payload
 import (
 	"errors"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/blang/semver/v4"
@@ -436,4 +438,107 @@ func mustRead(path string) []byte {
 		panic(err)
 	}
 	return data
+}
+
+// writePayload creates a release payload in a temporary directory. The payload holds
+// the metadata of the payloadtest fixture and the given release manifests.
+func writePayload(t *testing.T, releaseManifests map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	releaseDir := filepath.Join(dir, "release-manifests")
+	for _, d := range []string{filepath.Join(dir, "manifests"), releaseDir} {
+		if err := os.Mkdir(d, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fixture := filepath.Join("..", "cvo", "testdata", "payloadtest", "release-manifests")
+	for _, name := range []string{"release-metadata", "image-references"} {
+		if err := os.WriteFile(filepath.Join(releaseDir, name), mustRead(filepath.Join(fixture, name)), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, content := range releaseManifests {
+		if err := os.WriteFile(filepath.Join(releaseDir, name), []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func TestLoadUpdateRejectsPayloadWithoutIncludedManifests(t *testing.T) {
+	// Each manifest carries a different unrecognized feature set, so that
+	// each manifest is excluded for a different reason.
+	const excludedManifests = 11
+	const reportedReasons = 10
+	distinctReasons := map[string]string{}
+	for i := 0; i < excludedManifests; i++ {
+		distinctReasons[fmt.Sprintf("0000_10_test_%02d.yaml", i)] = fmt.Sprintf(`kind: Test
+apiVersion: v1
+metadata:
+  name: test-%02d
+  annotations:
+    release.openshift.io/feature-set: Unrecognized%02d
+`, i, i)
+	}
+
+	tests := []struct {
+		name         string
+		dir          string
+		profile      string
+		wantMessage  string
+		wantContains []string
+		wantOmits    []string
+	}{
+		{
+			name:    "cluster profile that no manifest includes",
+			dir:     filepath.Join("..", "cvo", "testdata", "payloadtest"),
+			profile: "default",
+			wantMessage: "The release payload has no manifests after filtering for inclusion. " +
+				"4 manifests excluded, including: " +
+				"[include.release.openshift.io/default unset, exclude.release.openshift.io/exclude-test=true]",
+		},
+		{
+			name:        "payload without manifests",
+			dir:         writePayload(t, nil),
+			profile:     DefaultClusterProfile,
+			wantMessage: "The release payload has no manifests after filtering for inclusion. 0 manifests excluded.",
+		},
+		{
+			name:    "more excluded manifests than reported reasons",
+			dir:     writePayload(t, distinctReasons),
+			profile: DefaultClusterProfile,
+			wantContains: []string{
+				fmt.Sprintf("%d manifests excluded, including: ", excludedManifests),
+				`"Unrecognized00"`,
+				fmt.Sprintf(`"Unrecognized%02d"`, reportedReasons-1),
+			},
+			wantOmits: []string{fmt.Sprintf(`"Unrecognized%02d"`, reportedReasons)},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := LoadUpdate(tt.dir, "image:1", "exclude-test", "", tt.profile, nil, sets.Set[string]{})
+
+			var updateErr *UpdateError
+			if !errors.As(err, &updateErr) {
+				t.Fatalf("LoadUpdate() error = %v (%T), want *UpdateError", err, err)
+			}
+			if updateErr.Reason != "UpdatePayloadIntegrity" {
+				t.Errorf("LoadUpdate() reason = %q, want UpdatePayloadIntegrity", updateErr.Reason)
+			}
+			if tt.wantMessage != "" && updateErr.Message != tt.wantMessage {
+				t.Errorf("LoadUpdate() message = %q, want %q", updateErr.Message, tt.wantMessage)
+			}
+			for _, want := range tt.wantContains {
+				if !strings.Contains(updateErr.Message, want) {
+					t.Errorf("LoadUpdate() message %q does not contain %q", updateErr.Message, want)
+				}
+			}
+			for _, omit := range tt.wantOmits {
+				if strings.Contains(updateErr.Message, omit) {
+					t.Errorf("LoadUpdate() message %q contains %q", updateErr.Message, omit)
+				}
+			}
+		})
+	}
 }
