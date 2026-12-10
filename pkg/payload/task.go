@@ -183,6 +183,10 @@ type UpdateError struct {
 	PluralMessageFormat string
 	Name                string
 	Names               []string
+	// ProgressingMessage is the ClusterOperator Progressing condition message.
+	// Empty when that condition is absent or has no message. Status text uses
+	// this instead of Nested, which is set for every operator error.
+	ProgressingMessage string
 
 	Task *Task
 }
