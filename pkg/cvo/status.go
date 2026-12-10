@@ -735,15 +735,29 @@ func convertErrorToProgressingForUpdateEffectNone(uErr *payload.UpdateError, now
 	}
 	// returns true in those slow cases because it is still only a suspicion
 	if len(exceeded) > 0 && !machineConfig {
-		return slowCOUpdatePrefix + uErr.Reason, fmt.Sprintf("waiting on %s over 30 minutes which is longer than expected", strings.Join(exceeded, ", ")), true
+		msg := fmt.Sprintf("waiting on %s over 30 minutes which is longer than expected", strings.Join(exceeded, ", "))
+		return slowCOUpdatePrefix + uErr.Reason, singleCOProgressMessage(msg, names, uErr.ProgressingMessage), true
 	}
 	if len(exceeded) > 0 && machineConfig {
-		return slowCOUpdatePrefix + uErr.Reason, fmt.Sprintf("waiting on %s over 30 minutes and machine-config over 90 minutes which is longer than expected", strings.Join(exceeded, ", ")), true
+		msg := fmt.Sprintf("waiting on %s over 30 minutes and machine-config over 90 minutes which is longer than expected", strings.Join(exceeded, ", "))
+		return slowCOUpdatePrefix + uErr.Reason, singleCOProgressMessage(msg, names, uErr.ProgressingMessage), true
 	}
 	if len(exceeded) == 0 && machineConfig {
-		return slowCOUpdatePrefix + uErr.Reason, "waiting on machine-config over 90 minutes which is longer than expected", true
+		msg := "waiting on machine-config over 90 minutes which is longer than expected"
+		return slowCOUpdatePrefix + uErr.Reason, singleCOProgressMessage(msg, names, uErr.ProgressingMessage), true
 	}
-	return uErr.Reason, fmt.Sprintf("waiting on %s", strings.Join(names, ", ")), true
+	msg := fmt.Sprintf("waiting on %s", strings.Join(names, ", "))
+	return uErr.Reason, singleCOProgressMessage(msg, names, uErr.ProgressingMessage), true
+}
+
+// singleCOProgressMessage appends the Progressing condition message when exactly
+// one cluster operator is blocking. Nested is set for every operator error, including
+// operators that have no Progressing message, so it is not used as the signal.
+func singleCOProgressMessage(message string, names []string, progressingMessage string) string {
+	if len(names) == 1 && progressingMessage != "" {
+		return fmt.Sprintf("%s (message=%s)", message, progressingMessage)
+	}
+	return message
 }
 
 func convertErrorToProgressingForUpdateEffectFailAfterInterval(uErr *payload.UpdateError, now time.Time) (string, string, bool) {

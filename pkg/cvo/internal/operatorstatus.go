@@ -195,19 +195,23 @@ func checkOperatorHealth(ctx context.Context, client ClusterOperatorsGetter, exp
 	available := false
 	var availableCondition *configv1.ClusterOperatorStatusCondition
 	progressing := true
+	var progressingCondition *configv1.ClusterOperatorStatusCondition
 	degraded := true
 	var degradedCondition *configv1.ClusterOperatorStatusCondition
 	for i := range actual.Status.Conditions {
 		condition := &actual.Status.Conditions[i]
-		switch {
-		case condition.Type == configv1.OperatorAvailable:
+		switch condition.Type {
+		case configv1.OperatorAvailable:
 			if condition.Status == configv1.ConditionTrue {
 				available = true
 			}
 			availableCondition = condition
-		case condition.Type == configv1.OperatorProgressing && condition.Status == configv1.ConditionFalse:
-			progressing = false
-		case condition.Type == configv1.OperatorDegraded:
+		case configv1.OperatorProgressing:
+			if condition.Status == configv1.ConditionFalse {
+				progressing = false
+			}
+			progressingCondition = condition
+		case configv1.OperatorDegraded:
 			if condition.Status == configv1.ConditionFalse {
 				degraded = false
 			}
@@ -215,8 +219,16 @@ func checkOperatorHealth(ctx context.Context, client ClusterOperatorsGetter, exp
 		}
 	}
 
+	var progressingMessage string
+	if progressingCondition != nil {
+		progressingMessage = progressingCondition.Message
+	}
+
 	nestedMessage := fmt.Errorf("cluster operator %s: available=%v, progressing=%v, degraded=%v, undone=%s",
 		actual.Name, available, progressing, degraded, strings.Join(undone, ", "))
+	if progressingMessage != "" {
+		nestedMessage = fmt.Errorf("%w, message=%s", nestedMessage, progressingMessage)
+	}
 
 	if !available {
 		if availableCondition != nil && len(availableCondition.Message) > 0 {
@@ -230,6 +242,7 @@ func checkOperatorHealth(ctx context.Context, client ClusterOperatorsGetter, exp
 			Message:             fmt.Sprintf("Cluster operator %s is not available", actual.Name),
 			PluralMessageFormat: "Cluster operators %s are not available",
 			Name:                actual.Name,
+			ProgressingMessage:  progressingMessage,
 		}
 	}
 
@@ -252,12 +265,16 @@ func checkOperatorHealth(ctx context.Context, client ClusterOperatorsGetter, exp
 			Message:             fmt.Sprintf("Cluster operator %s is degraded", actual.Name),
 			PluralMessageFormat: "Cluster operators %s are degraded",
 			Name:                actual.Name,
+			ProgressingMessage:  progressingMessage,
 		}
 	}
 
 	// during initialization we allow undone versions
 	if len(undone) > 0 && mode != resourcebuilder.InitializingMode {
 		nestedMessage = fmt.Errorf("cluster operator %s is available and not degraded but has not finished updating to target version", actual.Name)
+		if progressingMessage != "" {
+			nestedMessage = fmt.Errorf("%w, message=%s", nestedMessage, progressingMessage)
+		}
 		return &payload.UpdateError{
 			Nested:              nestedMessage,
 			UpdateEffect:        payload.UpdateEffectNone,
@@ -266,6 +283,7 @@ func checkOperatorHealth(ctx context.Context, client ClusterOperatorsGetter, exp
 			Message:             fmt.Sprintf("Cluster operator %s is updating versions", actual.Name),
 			PluralMessageFormat: "Cluster operators %s are updating versions",
 			Name:                actual.Name,
+			ProgressingMessage:  progressingMessage,
 		}
 	}
 

@@ -781,6 +781,149 @@ func TestUpdateClusterVersionStatus_FilteringMultipleErrorsForFailingCondition(t
 	}
 }
 
+func Test_convertErrorToProgressingForUpdateEffectNone(t *testing.T) {
+	now := time.Now()
+	nested := fmt.Errorf("cluster operator etcd is available and not degraded but has not finished updating to target version")
+	progressingMessage := "2 of 3 nodes updated"
+
+	tests := []struct {
+		name        string
+		uErr        *payload.UpdateError
+		slow        map[string]time.Duration
+		wantReason  string
+		wantMessage string
+	}{{
+		name: "single CO with a progressing message",
+		uErr: &payload.UpdateError{
+			Reason:             "ClusterOperatorUpdating",
+			Name:               "etcd",
+			Nested:             nested,
+			ProgressingMessage: progressingMessage,
+		},
+		wantReason:  "ClusterOperatorUpdating",
+		wantMessage: "waiting on etcd (message=" + progressingMessage + ")",
+	}, {
+		name: "single CO without a progressing message",
+		uErr: &payload.UpdateError{
+			Reason: "ClusterOperatorUpdating",
+			Name:   "etcd",
+			Nested: nested,
+		},
+		wantReason:  "ClusterOperatorUpdating",
+		wantMessage: "waiting on etcd",
+	}, {
+		name: "single CO with an empty progressing message",
+		uErr: &payload.UpdateError{
+			Reason:             "ClusterOperatorUpdating",
+			Name:               "etcd",
+			Nested:             nested,
+			ProgressingMessage: "",
+		},
+		wantReason:  "ClusterOperatorUpdating",
+		wantMessage: "waiting on etcd",
+	}, {
+		name: "multiple COs waiting are not enriched",
+		uErr: &payload.UpdateError{
+			Reason:             "ClusterOperatorsUpdating",
+			Names:              []string{"etcd", "kube-apiserver"},
+			Nested:             nested,
+			ProgressingMessage: progressingMessage,
+		},
+		wantReason:  "ClusterOperatorsUpdating",
+		wantMessage: "waiting on etcd, kube-apiserver",
+	}, {
+		name: "single CO over 30 minutes includes the progressing message",
+		uErr: &payload.UpdateError{
+			Reason:             "ClusterOperatorUpdating",
+			Name:               "co-slow-detail",
+			Nested:             nested,
+			ProgressingMessage: progressingMessage,
+		},
+		slow: map[string]time.Duration{
+			"co-slow-detail": 60 * time.Minute,
+		},
+		wantReason:  slowCOUpdatePrefix + "ClusterOperatorUpdating",
+		wantMessage: "waiting on co-slow-detail over 30 minutes which is longer than expected (message=" + progressingMessage + ")",
+	}, {
+		name: "single CO over 30 minutes without a progressing message",
+		uErr: &payload.UpdateError{
+			Reason: "ClusterOperatorUpdating",
+			Name:   "co-slow-detail",
+			Nested: nested,
+		},
+		slow: map[string]time.Duration{
+			"co-slow-detail": 60 * time.Minute,
+		},
+		wantReason:  slowCOUpdatePrefix + "ClusterOperatorUpdating",
+		wantMessage: "waiting on co-slow-detail over 30 minutes which is longer than expected",
+	}, {
+		name: "single machine-config over 90 minutes includes the progressing message",
+		uErr: &payload.UpdateError{
+			Reason:             "ClusterOperatorUpdating",
+			Name:               "machine-config",
+			Nested:             nested,
+			ProgressingMessage: progressingMessage,
+		},
+		slow: map[string]time.Duration{
+			"machine-config": 120 * time.Minute,
+		},
+		wantReason:  slowCOUpdatePrefix + "ClusterOperatorUpdating",
+		wantMessage: "waiting on machine-config over 90 minutes which is longer than expected (message=" + progressingMessage + ")",
+	}, {
+		name: "single machine-config over 90 minutes without a progressing message",
+		uErr: &payload.UpdateError{
+			Reason: "ClusterOperatorUpdating",
+			Name:   "machine-config",
+			Nested: nested,
+		},
+		slow: map[string]time.Duration{
+			"machine-config": 120 * time.Minute,
+		},
+		wantReason:  slowCOUpdatePrefix + "ClusterOperatorUpdating",
+		wantMessage: "waiting on machine-config over 90 minutes which is longer than expected",
+	}, {
+		name: "machine-config and another slow CO are not enriched",
+		uErr: &payload.UpdateError{
+			Reason:             "ClusterOperatorsUpdating",
+			Names:              []string{"co-timeout-detail", "machine-config"},
+			Nested:             nested,
+			ProgressingMessage: progressingMessage,
+		},
+		slow: map[string]time.Duration{
+			"co-timeout-detail": 60 * time.Minute,
+			"machine-config":    120 * time.Minute,
+		},
+		wantReason:  slowCOUpdatePrefix + "ClusterOperatorsUpdating",
+		wantMessage: "waiting on co-timeout-detail over 30 minutes and machine-config over 90 minutes which is longer than expected",
+	}}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			for name := range tc.slow {
+				payload.COUpdateStartTimesRemove(name)
+			}
+			t.Cleanup(func() {
+				for name := range tc.slow {
+					payload.COUpdateStartTimesRemove(name)
+				}
+			})
+			for name, age := range tc.slow {
+				payload.COUpdateStartTimesAt(name, now.Add(-age))
+			}
+
+			reason, message, ok := convertErrorToProgressingForUpdateEffectNone(tc.uErr, now)
+			if !ok {
+				t.Fatal("expected update-effect none to be treated as progressing")
+			}
+			if diff := cmp.Diff(tc.wantReason, reason); diff != "" {
+				t.Errorf("reason mismatch\n%s", diff)
+			}
+			if diff := cmp.Diff(tc.wantMessage, message); diff != "" {
+				t.Errorf("message mismatch\n%s", diff)
+			}
+		})
+	}
+}
+
 func Test_filterOutUpdateErrors(t *testing.T) {
 	type args struct {
 		errs             []error
