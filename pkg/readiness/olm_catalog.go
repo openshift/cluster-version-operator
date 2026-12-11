@@ -7,8 +7,7 @@ const LifecycleSchema = "io.openshift.operators.lifecycles.v1alpha1"
 
 // OLMCatalogQuerier fetches bundle and lifecycle data for packages from OLM catalogs.
 // Implementations are expected per OLM generation (CatalogSource for v0, ClusterCatalog for v1).
-// Query must return only the catalogs an operator can install from, in preference order:
-// BuildLifecycle reads the installed version's lifecycle from the first catalog that has it.
+// Query returns one result per requested catalog; BuildLifecycle selects the operator's catalogs.
 type OLMCatalogQuerier interface {
 	Query(ctx context.Context, catalogs []CatalogSourceInfo, packages []string) (CatalogData, error)
 }

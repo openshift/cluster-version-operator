@@ -198,10 +198,12 @@ func availableVersion(b Bundle, lc *LifecyclePackage) AvailableVersion {
 }
 
 // BuildLifecycle builds the lifecycle block for an installed operator from catalog query results.
-// The installed version's lifecycle comes from the first catalog with lifecycle data for the package,
-// so queriers must return catalogs in preference order. Missing data never fails: it yields an empty
-// status and unknown compatibility.
-func BuildLifecycle(installedVersion, target, pkg string, data CatalogData, now time.Time) *Lifecycle {
+// catalogs lists the catalogs the operator can come from, in preference order; results from any
+// other catalog in data are ignored, so same-named packages elsewhere are never mixed in.
+// The installed version's lifecycle comes from the first of those catalogs that has it.
+// Missing data never fails: it yields an empty status and unknown compatibility.
+func BuildLifecycle(installedVersion, target, pkg string, catalogs []CatalogSourceInfo, data CatalogData, now time.Time) *Lifecycle {
+	data = filterCatalogs(data, catalogs)
 	lv := installedLifecycleVersion(installedVersion, pkg, data)
 	lc := &Lifecycle{
 		Compatibility:     targetCompatibility(lv, target),
@@ -213,6 +215,20 @@ func BuildLifecycle(installedVersion, target, pkg string, data CatalogData, now 
 		lc.Phases = toPhaseInfos(lv.Phases)
 	}
 	return lc
+}
+
+// filterCatalogs keeps only the results for the given catalogs, in the given order.
+// Catalogs are matched by name and namespace (empty for ClusterCatalogs).
+func filterCatalogs(data CatalogData, catalogs []CatalogSourceInfo) CatalogData {
+	out := CatalogData{}
+	for _, want := range catalogs {
+		for _, c := range data.Catalogs {
+			if c.Catalog.Name == want.Name && c.Catalog.Namespace == want.Namespace {
+				out.Catalogs = append(out.Catalogs, c)
+			}
+		}
+	}
+	return out
 }
 
 // installedLifecycleVersion finds the installed version's lifecycle entry in the first catalog that has one.

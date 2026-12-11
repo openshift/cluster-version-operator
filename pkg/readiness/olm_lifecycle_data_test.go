@@ -183,9 +183,14 @@ const sampleLifecycleJSON = `{
   }]
 }`
 
+var (
+	redhatOperators = CatalogSourceInfo{Name: "redhat-operators", Namespace: "openshift-marketplace", Priority: -100}
+	sampleCatalogs  = []CatalogSourceInfo{redhatOperators}
+)
+
 func sampleCatalogData() CatalogData {
 	return CatalogData{Catalogs: []CatalogResult{{
-		Catalog: CatalogSourceInfo{Name: "redhat-operators", Namespace: "openshift-marketplace", Priority: -100},
+		Catalog: redhatOperators,
 		Packages: map[string]PackageData{"example-operator": {
 			Bundles: []Bundle{{Name: "example-operator-v1.1.0", Version: "1.1.0", Channels: []string{"stable"}}},
 			Lifecycle: &LifecyclePackage{Schema: LifecycleSchema, Package: "example-operator", Versions: []LifecycleVersion{{
@@ -198,7 +203,7 @@ func sampleCatalogData() CatalogData {
 }
 
 func TestBuildLifecycleMatchesSample(t *testing.T) {
-	got, err := json.Marshal(BuildLifecycle("1.1.0", "5.0.3", "example-operator", sampleCatalogData(), testNow))
+	got, err := json.Marshal(BuildLifecycle("1.1.0", "5.0.3", "example-operator", sampleCatalogs, sampleCatalogData(), testNow))
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
@@ -226,7 +231,7 @@ func TestBuildLifecycleMissingData(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := BuildLifecycle(tt.installedVersion, "5.0.0", "example-operator", tt.data, testNow)
+			got := BuildLifecycle(tt.installedVersion, "5.0.0", "example-operator", sampleCatalogs, tt.data, testNow)
 			if got.Status != "" || got.Compatibility != CompatibilityUnknown || len(got.Phases) != 0 {
 				t.Errorf("got status=%q compatibility=%q phases=%v, want empty/unknown/none", got.Status, got.Compatibility, got.Phases)
 			}
@@ -238,10 +243,47 @@ func TestLifecycleUnavailable(t *testing.T) {
 	if !LifecycleUnavailable(nil) {
 		t.Error("nil lifecycle should be unavailable")
 	}
-	if !LifecycleUnavailable(BuildLifecycle("3.0.0", "5.0.0", "example-operator", sampleCatalogData(), testNow)) {
+	if !LifecycleUnavailable(BuildLifecycle("3.0.0", "5.0.0", "example-operator", sampleCatalogs, sampleCatalogData(), testNow)) {
 		t.Error("lifecycle without installed version data should be unavailable")
 	}
-	if LifecycleUnavailable(BuildLifecycle("1.1.0", "5.0.0", "example-operator", sampleCatalogData(), testNow)) {
+	if LifecycleUnavailable(BuildLifecycle("1.1.0", "5.0.0", "example-operator", sampleCatalogs, sampleCatalogData(), testNow)) {
 		t.Error("lifecycle with installed version data should be available")
+	}
+}
+
+func TestBuildLifecycleIgnoresOtherCatalogs(t *testing.T) {
+	custom := CatalogResult{
+		Catalog: CatalogSourceInfo{Name: "custom-catalog", Namespace: "openshift-marketplace"},
+		Packages: map[string]PackageData{"example-operator": {
+			Bundles: []Bundle{{Name: "example-operator-v1.1.0", Version: "1.1.0"}},
+			Lifecycle: &LifecyclePackage{Versions: []LifecycleVersion{{
+				Name:                  "1.1",
+				Phases:                []LifecyclePhase{{Name: "End of life", StartDate: "2026-01-01"}},
+				PlatformCompatibility: []LifecyclePlatform{{Name: "openshift", Versions: []string{"4.20"}}},
+			}}},
+		}},
+	}
+	data := sampleCatalogData()
+	data.Catalogs = append([]CatalogResult{custom}, data.Catalogs...)
+
+	got := BuildLifecycle("1.1.0", "5.0.0", "example-operator", sampleCatalogs, data, testNow)
+	if got.Status != "Full Support" || got.Compatibility != CompatibilitySupported {
+		t.Errorf("got status=%q compatibility=%q, want Full Support/supported from redhat-operators", got.Status, got.Compatibility)
+	}
+	if len(got.AvailableVersions) != 1 || got.AvailableVersions[0].Catalog != "redhat-operators" {
+		t.Errorf("got available_versions %+v, want only redhat-operators", got.AvailableVersions)
+	}
+}
+
+func TestFilterCatalogs(t *testing.T) {
+	a := CatalogResult{Catalog: CatalogSourceInfo{Name: "a", Namespace: "ns"}}
+	b := CatalogResult{Catalog: CatalogSourceInfo{Name: "b"}}
+	sameNameOtherNS := CatalogResult{Catalog: CatalogSourceInfo{Name: "a", Namespace: "other"}}
+	data := CatalogData{Catalogs: []CatalogResult{a, sameNameOtherNS, b}}
+
+	got := filterCatalogs(data, []CatalogSourceInfo{{Name: "b"}, {Name: "a", Namespace: "ns"}, {Name: "missing"}})
+	want := CatalogData{Catalogs: []CatalogResult{b, a}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v (requested order, name+namespace match)", got, want)
 	}
 }
