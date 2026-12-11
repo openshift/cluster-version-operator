@@ -99,6 +99,10 @@ const (
 	imageReferencesFile = "image-references"
 
 	DefaultClusterProfile = "self-managed-high-availability"
+
+	// maxReportedExclusions limits the number of exclusion reasons in the
+	// error for a payload with no included manifests.
+	maxReportedExclusions = 10
 )
 
 // Update represents the contents of a release image.
@@ -167,6 +171,7 @@ func LoadUpdate(dir, releaseImage, excludeIdentifier string, requiredFeatureSet 
 
 	var manifests []manifest.Manifest
 	var errs []error
+	var excluded []error
 	for _, task := range tasks {
 		files, err := os.ReadDir(task.idir)
 		if err != nil {
@@ -221,6 +226,7 @@ func LoadUpdate(dir, releaseImage, excludeIdentifier string, requiredFeatureSet 
 			for _, manifest := range ms {
 				if err := manifest.Include(&excludeIdentifier, &requiredFeatureSet, &profile, onlyKnownCaps, nil, enabledFeatureGates, ptr.To(payload.ParsedVersion.Major)); err != nil {
 					klog.V(2).Infof("excluding %s: %v\n", manifest.String(), err)
+					excluded = append(excluded, err)
 					continue
 				}
 				filteredMs = append(filteredMs, manifest)
@@ -234,6 +240,19 @@ func LoadUpdate(dir, releaseImage, excludeIdentifier string, requiredFeatureSet 
 		return nil, &UpdateError{
 			Reason:  "UpdatePayloadIntegrity",
 			Message: fmt.Sprintf("Error loading manifests from %s: %v", dir, agg.Error()),
+		}
+	}
+
+	if len(manifests) == 0 {
+		message := fmt.Sprintf("The release payload has no manifests after filtering for inclusion. %d manifests excluded", len(excluded))
+		if reasons := utilerrors.NewAggregate(excluded[:min(len(excluded), maxReportedExclusions)]); reasons != nil {
+			message = fmt.Sprintf("%s, including: %v", message, reasons)
+		} else {
+			message += "."
+		}
+		return nil, &UpdateError{
+			Reason:  "UpdatePayloadIntegrity",
+			Message: message,
 		}
 	}
 
