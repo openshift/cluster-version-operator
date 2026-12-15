@@ -17,12 +17,14 @@ import (
 
 	configv1 "github.com/openshift/api/config/v1"
 	"github.com/openshift/client-go/config/clientset/versioned/fake"
+	configinformers "github.com/openshift/client-go/config/informers/externalversions"
 
 	"github.com/openshift/cluster-version-operator/lib/resourcemerge"
 	"github.com/openshift/cluster-version-operator/pkg/clusterconditions"
 	"github.com/openshift/cluster-version-operator/pkg/clusterconditions/always"
 	"github.com/openshift/cluster-version-operator/pkg/internal"
 	"github.com/openshift/cluster-version-operator/pkg/payload"
+	upgradeablerisk "github.com/openshift/cluster-version-operator/pkg/risk/upgradeable"
 )
 
 func Test_mergeEqualVersions(t *testing.T) {
@@ -1291,6 +1293,90 @@ func Test_conditionalUpdateRisks(t *testing.T) {
 			actual := conditionalUpdateRisks(tt.conditionalUpdates)
 			if difference := cmp.Diff(tt.expected, actual, cmpopts.IgnoreFields(metav1.Condition{}, "LastTransitionTime")); difference != "" {
 				t.Errorf("actual differ from expected:\n%s", difference)
+			}
+		})
+	}
+}
+
+// TestSetUpgradeableConditionReason covers OCPBUGS-147963, where every
+// ClusterOperator reporting Upgradeable=False produced the placeholder reason
+// RiskNameNotCompatibleWithReasonProperty on ClusterVersion.  The upgradeable
+// risk source composes its risk names as
+// "ClusterOperatorUpgradeable-<clusterOperator>", so the hyphen it inserts
+// made the name unusable as a reason regardless of the ClusterOperator's own
+// name or reason.
+func TestSetUpgradeableConditionReason(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		clusterOperator []string
+		expectedReason  string
+	}{{
+		name:            "single risk, hyphen-free ClusterOperator name",
+		clusterOperator: []string{"insights"},
+		expectedReason:  "ClusterOperatorUpgradeableInsights",
+	}, {
+		name:            "single risk, hyphenated ClusterOperator name",
+		clusterOperator: []string{"kube-apiserver"},
+		expectedReason:  "ClusterOperatorUpgradeableKubeApiserver",
+	}, {
+		name:            "single risk, multiple hyphens",
+		clusterOperator: []string{"cluster-autoscaler"},
+		expectedReason:  "ClusterOperatorUpgradeableClusterAutoscaler",
+	}, {
+		name:            "multiple risks still aggregate",
+		clusterOperator: []string{"etcd", "kube-apiserver"},
+		expectedReason:  "MultipleReasons",
+	}} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+
+			factory := configinformers.NewSharedInformerFactory(fake.NewClientset(), 0)
+			coInformer := factory.Config().V1().ClusterOperators()
+
+			currentVersion := func() configv1.Release { return configv1.Release{Version: "5.1.0"} }
+			source, err := upgradeablerisk.New("ClusterOperatorUpgradeable", currentVersion, coInformer, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Populate the store directly rather than starting the factory, so
+			// the fixtures are visible to the lister without informer handler
+			// callbacks racing setUpgradeableCondition.
+			for _, name := range tc.clusterOperator {
+				if err := coInformer.Informer().GetIndexer().Add(&configv1.ClusterOperator{
+					ObjectMeta: metav1.ObjectMeta{Name: name},
+					Status: configv1.ClusterOperatorStatus{
+						Conditions: []configv1.ClusterOperatorStatusCondition{{
+							Type:    configv1.OperatorUpgradeable,
+							Status:  configv1.ConditionFalse,
+							Reason:  "SomeOperatorReason",
+							Message: "Cluster is not upgradeable for testing.",
+						}},
+					},
+				}); err != nil {
+					t.Fatalf("failed to add ClusterOperator %q to the store: %v", name, err)
+				}
+			}
+
+			registry := clusterconditions.NewConditionRegistry()
+			registry.Register("Always", &always.Always{})
+
+			cvStatus := &configv1.ClusterVersionStatus{
+				Desired:          configv1.Release{Version: "5.1.0"},
+				AvailableUpdates: []configv1.Release{{Version: "5.2.0"}},
+			}
+			setUpgradeableCondition(ctx, cvStatus, source, registry, metav1.Now())
+
+			actual := resourcemerge.FindOperatorStatusCondition(cvStatus.Conditions, configv1.OperatorUpgradeable)
+			if actual == nil {
+				t.Fatalf("no %s condition was set on ClusterVersion", configv1.OperatorUpgradeable)
+			}
+			if actual.Reason != tc.expectedReason {
+				t.Errorf("reason %q, expected %q", actual.Reason, tc.expectedReason)
+			}
+			if actual.Message == "" {
+				t.Errorf("the actionable message was dropped")
 			}
 		})
 	}
