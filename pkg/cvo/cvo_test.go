@@ -37,7 +37,6 @@ import (
 	clientset "github.com/openshift/client-go/config/clientset/versioned"
 	"github.com/openshift/client-go/config/clientset/versioned/fake"
 	"github.com/openshift/library-go/pkg/manifest"
-	"github.com/openshift/library-go/pkg/verify/store/serial"
 	"github.com/openshift/library-go/pkg/verify/store/sigstore"
 
 	"github.com/openshift/cluster-version-operator/pkg/agenticrun"
@@ -3271,7 +3270,7 @@ func Test_loadReleaseVerifierFromConfigMap(t *testing.T) {
 		}
 		t.Run(tt.name, func(t *testing.T) {
 			f := kfake.NewClientset()
-			got, store, err := loadConfigMapVerifierDataFromUpdate(tt.update, sigstore.DefaultClient, f.CoreV1(), &serial.Store{})
+			got, store, err := loadConfigMapVerifierDataFromUpdate(tt.update, sigstore.DefaultClient, f.CoreV1())
 			if err == nil {
 				if tt.expectedError != "" {
 					t.Fatalf("loadConfigMapVerifierDataFromUpdate succeeded when we expected error \"%s\"", tt.expectedError)
