@@ -659,9 +659,9 @@ func setUpgradeableCondition(ctx context.Context, cvStatus *configv1.ClusterVers
 			resourcemerge.RemoveOperatorStatusCondition(&cvStatus.Conditions, configv1.OperatorUpgradeable)
 		}
 	} else {
-		reason := "RiskNameNotCompatibleWithReasonProperty"
-		if reasonPattern.MatchString(risks[0].Name) {
-			reason = risks[0].Name
+		reason := risk.ReasonFromName(risks[0].Name)
+		if reason == "" {
+			reason = "RiskNameNotCompatibleWithReasonProperty"
 		}
 		message := risks[0].Message
 		if len(risks) > 1 {

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -641,9 +640,11 @@ const (
 	riskConditionReasonNotMatch         = "NotMatch"
 )
 
-// Reasons follow same pattern as k8s Condition Reasons
-// https://github.com/openshift/api/blob/59fa376de7cb668ddb95a7ee4e9879d7f6ca2767/vendor/k8s.io/apimachinery/pkg/apis/meta/v1/types.go#L1535-L1536
-var reasonPattern = regexp.MustCompile(`^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$`)
+// reasonPattern aliases risk.ReasonPattern so there is a single definition of
+// what reasons may contain, shared with risk.ReasonFromName.  It is reached
+// through this alias because the local variable "risk" shadows the package in
+// the scopes below.
+var reasonPattern = risk.ReasonPattern
 
 func newRecommendedReason(now, want string) string {
 	switch {

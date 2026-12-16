@@ -25,6 +25,61 @@ import (
 // validName enforces the non-empty CamelCase risk-naming convention.
 var validName = regexp.MustCompile(`^[A-Z][A-Za-z0-9.-]*$`)
 
+// ReasonPattern matches values acceptable for a condition's reason property,
+// following the same convention as Kubernetes Condition reasons:
+// https://github.com/openshift/api/blob/59fa376de7cb668ddb95a7ee4e9879d7f6ca2767/vendor/k8s.io/apimachinery/pkg/apis/meta/v1/types.go#L1535-L1536
+var ReasonPattern = regexp.MustCompile(`^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$`)
+
+// ReasonFromName renders a risk name as a condition reason.
+//
+// validName accepts '.' and '-' so risk names can embed resource names, e.g.
+// the upgradeable source composes ClusterOperatorUpgradeable-kube-apiserver
+// from its own name and a ClusterOperator name.  ReasonPattern accepts
+// neither, so such names can never be used as a reason verbatim.  Rather than
+// discarding the name, drop those separators and capitalize across them to
+// recover the CamelCase convention reasons are documented to follow, giving
+// ClusterOperatorUpgradeableKubeApiserver.
+//
+// Characters that are legal in reasons but not in names ('_', ',' and ':')
+// are preserved, so the conversion is a no-op for names that are already
+// acceptable.  Returns the empty string when no acceptable reason can be
+// derived, leaving the caller to pick a fallback.
+func ReasonFromName(name string) string {
+	if ReasonPattern.MatchString(name) {
+		return name
+	}
+
+	// Every character ReasonPattern accepts is ASCII, so the reason is
+	// assembled as bytes, which cannot fail and needs no error handling.
+	reason := make([]byte, 0, len(name))
+	capitalizeNext := false
+	for _, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z':
+			if capitalizeNext {
+				r -= 'a' - 'A'
+				capitalizeNext = false
+			}
+			reason = append(reason, byte(r))
+		case r >= 'A' && r <= 'Z' || r >= '0' && r <= '9':
+			capitalizeNext = false
+			reason = append(reason, byte(r))
+		case r == '_' || r == ',' || r == ':': // legal in reasons, so keep them
+			capitalizeNext = false
+			reason = append(reason, byte(r))
+		default: // separator: drop it, and CamelCase across it
+			if len(reason) > 0 {
+				capitalizeNext = true
+			}
+		}
+	}
+
+	if ReasonPattern.Match(reason) {
+		return string(reason)
+	}
+	return ""
+}
+
 // Source represents a risk source, like the update service's
 // conditionalEdges.  Or firing in-cluster alerts.  Or another source.
 type Source interface {
