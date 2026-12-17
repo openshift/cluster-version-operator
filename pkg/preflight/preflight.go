@@ -19,9 +19,9 @@ func Run(ctx context.Context) (*Preflight, error) {
 	return &Preflight{
 		Risks: []configv1.ConditionalUpdateRisk{
 			{
-				Name:          "TestRisk",
-				Message:       "Just testing",
-				URL:           "https://example.com/test-risk",
+				Name:          "TestRiskB",
+				Message:       "Just testing again, so we have two 'preflight' releases we can update between",
+				URL:           "https://example.com/test-risk-b",
 				MatchingRules: []configv1.ClusterCondition{{Type: "Always"}},
 			},
 		},
