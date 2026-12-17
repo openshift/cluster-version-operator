@@ -471,6 +471,21 @@ func (w *SyncWorker) syncPayload(ctx context.Context, work *SyncWork) ([]configv
 			LastTransitionTime: time.Now(),
 		})
 		return nil, err
+	} else if payloadUpdate.Preflight != nil && len(payloadUpdate.Preflight.Risks) > 0 {
+		// FIXME: plumb this into FeatureGateClusterUpdateAcceptRisks when enabled
+		err = fmt.Errorf("preflight issues: %v", payloadUpdate.Preflight.Risks)
+		msg := fmt.Sprintf("Payload preflight failed version=%q image=%q failure=%v", work.Desired.Version, work.Desired.Image, err)
+		w.eventRecorder.Event(cvoObjectRef, corev1.EventTypeWarning, "PreflightPayloadFailed", msg)
+		reporter.ReportPayload(LoadPayloadStatus{
+			Failure:            err,
+			Step:               "PreflightPayload",
+			Message:            msg,
+			Verified:           info.Verified,
+			Local:              info.Local,
+			Update:             desired,
+			LastTransitionTime: time.Now(),
+		})
+		return nil, err
 	}
 
 	// need to make sure the payload is only set when the preconditions have been successful
