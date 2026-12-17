@@ -27,6 +27,7 @@ import (
 	localmanifest "github.com/openshift/cluster-version-operator/lib/manifest"
 	"github.com/openshift/cluster-version-operator/lib/resourceread"
 	"github.com/openshift/cluster-version-operator/pkg/cincinnati"
+	"github.com/openshift/cluster-version-operator/pkg/preflight"
 )
 
 // State describes the state of the payload and alters
@@ -97,6 +98,7 @@ const (
 
 	cincinnatiJSONFile  = "release-metadata"
 	imageReferencesFile = "image-references"
+	PreflightFile       = "preflight.json"
 
 	DefaultClusterProfile = "self-managed-high-availability"
 )
@@ -116,6 +118,9 @@ type Update struct {
 	// manifestHash is a hash of the manifests included in this payload
 	ManifestHash string
 	Manifests    []manifest.Manifest
+
+	// Preflight reports concerns with updating to this release.
+	Preflight *preflight.Preflight
 }
 
 // metadata represents Cincinnati metadata.
@@ -152,6 +157,12 @@ func LoadUpdate(dir, releaseImage, excludeIdentifier string, requiredFeatureSet 
 	if err != nil {
 		return nil, err
 	}
+
+	preflight, err := loadPreflight(dir)
+	if err != nil {
+		return nil, err
+	}
+	payload.Preflight = preflight
 
 	tasks := loadPayloadTasks(releaseDir, cvoDir, releaseImage, profile, payload.ImageRef)
 
@@ -405,6 +416,24 @@ func loadImageReferences(releaseDir string) (*imagev1.ImageStream, error) {
 		return imageRef, nil
 	}
 	return nil, fmt.Errorf("%s is a %T, not a v1 ImageStream", imageReferencesFile, imageRefObj)
+}
+
+func loadPreflight(dir string) (*preflight.Preflight, error) {
+	path := filepath.Join(dir, PreflightFile)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			klog.V(2).Infof("FIXME: while testing this, ignore missing preflight report: %v", err)
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	var p preflight.Preflight
+	if err := json.Unmarshal(data, &p); err != nil {
+		return nil, fmt.Errorf("unmarshal preflight report %s: %w", path, err)
+	}
+	return &p, nil
 }
 
 func hasManifestExtension(filename string) bool {
