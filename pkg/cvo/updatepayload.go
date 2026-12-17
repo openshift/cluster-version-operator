@@ -185,6 +185,7 @@ func (r *payloadRetriever) targetUpdatePayloadDir(ctx context.Context, update co
 	if err := payload.ValidateDirectory(tdir); err != nil {
 		return "", fmt.Errorf("confirming the presence of release-image content in %q: %w", tdir, err)
 	}
+
 	return tdir, nil
 }
 
@@ -263,6 +264,14 @@ func (r *payloadRetriever) fetchUpdatePayloadToDir(ctx context.Context, dir stri
 						"-r",
 						filepath.Join(payload.DefaultPayloadDir, payload.ReleaseManifestDir),
 						filepath.Join(tmpDir, payload.ReleaseManifestDir),
+					},
+				}),
+				setContainerDefaults(corev1.Container{
+					Name: "preflight", // FIXME: not a good place to put this long-term, should go after the rollback, etc. preconditions.  But convenient for a first pass
+					Args: []string{
+						"preflight",
+						"--output",
+						filepath.Join(tmpDir, payload.PreflightFile),
 					},
 				}),
 			},
