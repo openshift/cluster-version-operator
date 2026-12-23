@@ -1,0 +1,245 @@
+{
+  "apiVersion": "packages.operators.coreos.com/v1",
+  "kind": "PackageManifest",
+  "metadata": {
+    "name": "web-terminal",
+    "namespace": "openshift-marketplace",
+    "labels": {
+      "catalog": "redhat-operators",
+      "catalog-namespace": "openshift-marketplace",
+      "operatorframework.io/arch.amd64": "supported",
+      "operatorframework.io/os.linux": "supported",
+      "provider": "Red Hat",
+      "provider-url": ""
+    }
+  },
+  "status": {
+    "catalogSource": "redhat-operators",
+    "catalogSourceNamespace": "openshift-marketplace",
+    "packageName": "web-terminal",
+    "channels": [
+      {
+        "name": "fast",
+        "currentCSV": "web-terminal.v1.17.2",
+        "entries": [
+          {
+            "name": "web-terminal.v1.17.2",
+            "version": "1.17.2"
+          },
+          {
+            "name": "web-terminal.v1.17.1",
+            "version": "1.17.1"
+          },
+          {
+            "name": "web-terminal.v1.17.0",
+            "version": "1.17.0"
+          },
+          {
+            "name": "web-terminal.v1.16.3",
+            "version": "1.16.3"
+          },
+          {
+            "name": "web-terminal.v1.16.2",
+            "version": "1.16.2"
+          },
+          {
+            "name": "web-terminal.v1.16.1",
+            "version": "1.16.1"
+          },
+          {
+            "name": "web-terminal.v1.16.0",
+            "version": "1.16.0"
+          },
+          {
+            "name": "web-terminal.v1.15.3",
+            "version": "1.15.3"
+          },
+          {
+            "name": "web-terminal.v1.15.2",
+            "version": "1.15.2"
+          },
+          {
+            "name": "web-terminal.v1.15.1",
+            "version": "1.15.1"
+          },
+          {
+            "name": "web-terminal.v1.15.0",
+            "version": "1.15.0"
+          },
+          {
+            "name": "web-terminal.v1.14.2",
+            "version": "1.14.2"
+          },
+          {
+            "name": "web-terminal.v1.14.1",
+            "version": "1.14.1"
+          },
+          {
+            "name": "web-terminal.v1.14.0",
+            "version": "1.14.0"
+          },
+          {
+            "name": "web-terminal.v1.13.2",
+            "version": "1.13.2"
+          },
+          {
+            "name": "web-terminal.v1.13.1",
+            "version": "1.13.1"
+          },
+          {
+            "name": "web-terminal.v1.13.0",
+            "version": "1.13.0"
+          },
+          {
+            "name": "web-terminal.v1.12.1-0.1742484227.p",
+            "version": "1.12.1+0.1742484227.p"
+          },
+          {
+            "name": "web-terminal.v1.12.1-0.1743657317.p",
+            "version": "1.12.1+0.1743657317.p"
+          },
+          {
+            "name": "web-terminal.v1.12.1-0.1745393748.p",
+            "version": "1.12.1+0.1745393748.p"
+          },
+          {
+            "name": "web-terminal.v1.12.1",
+            "version": "1.12.1"
+          },
+          {
+            "name": "web-terminal.v1.11.3",
+            "version": "1.11.3"
+          },
+          {
+            "name": "web-terminal.v1.11.2",
+            "version": "1.11.2"
+          },
+          {
+            "name": "web-terminal.v1.11.1-0.1747215995.p",
+            "version": "1.11.1+0.1747215995.p"
+          },
+          {
+            "name": "web-terminal.v1.11.1",
+            "version": "1.11.1"
+          },
+          {
+            "name": "web-terminal.v1.11.0",
+            "version": "1.11.0"
+          },
+          {
+            "name": "web-terminal.v1.10.1",
+            "version": "1.10.1"
+          },
+          {
+            "name": "web-terminal.v1.10.1-0.1740684238.p",
+            "version": "1.10.1+0.1740684238.p"
+          },
+          {
+            "name": "web-terminal.v1.10.0-0.1720402943.p",
+            "version": "1.10.0+0.1720402943.p"
+          },
+          {
+            "name": "web-terminal.v1.10.0-0.1732652667.p",
+            "version": "1.10.0+0.1732652667.p"
+          },
+          {
+            "name": "web-terminal.v1.10.0-0.1731481377.p",
+            "version": "1.10.0+0.1731481377.p"
+          },
+          {
+            "name": "web-terminal.v1.10.0-0.1727169028.p",
+            "version": "1.10.0+0.1727169028.p"
+          },
+          {
+            "name": "web-terminal.v1.10.0-0.1720435222.p",
+            "version": "1.10.0+0.1720435222.p"
+          },
+          {
+            "name": "web-terminal.v1.10.0",
+            "version": "1.10.0"
+          },
+          {
+            "name": "web-terminal.v1.9.0-0.1708477317.p",
+            "version": "1.9.0+0.1708477317.p"
+          },
+          {
+            "name": "web-terminal.v1.9.0",
+            "version": "1.9.0"
+          },
+          {
+            "name": "web-terminal.v1.8.0-0.1708477299.p",
+            "version": "1.8.0+0.1708477299.p"
+          },
+          {
+            "name": "web-terminal.v1.8.0-0.1701199376.p",
+            "version": "1.8.0+0.1701199376.p"
+          },
+          {
+            "name": "web-terminal.v1.8.0-0.1692219820.p",
+            "version": "1.8.0+0.1692219820.p"
+          },
+          {
+            "name": "web-terminal.v1.8.0",
+            "version": "1.8.0"
+          },
+          {
+            "name": "web-terminal.v1.7.0-0.1684429884.p",
+            "version": "1.7.0+0.1684429884.p"
+          },
+          {
+            "name": "web-terminal.v1.7.0-0.1708477265.p",
+            "version": "1.7.0+0.1708477265.p"
+          },
+          {
+            "name": "web-terminal.v1.7.0",
+            "version": "1.7.0"
+          },
+          {
+            "name": "web-terminal.v1.7.0-0.1681197295.p",
+            "version": "1.7.0+0.1681197295.p"
+          },
+          {
+            "name": "web-terminal.v1.7.0-0.1682321121.p",
+            "version": "1.7.0+0.1682321121.p"
+          },
+          {
+            "name": "web-terminal.v1.7.0-0.1692219820.p",
+            "version": "1.7.0+0.1692219820.p"
+          },
+          {
+            "name": "web-terminal.v1.6.0",
+            "version": "1.6.0"
+          },
+          {
+            "name": "web-terminal.v1.6.0-0.1692219820.p",
+            "version": "1.6.0+0.1692219820.p"
+          },
+          {
+            "name": "web-terminal.v1.5.1-0.1661829403.p",
+            "version": "1.5.1+0.1661829403.p"
+          },
+          {
+            "name": "web-terminal.v1.5.1",
+            "version": "1.5.1"
+          },
+          {
+            "name": "web-terminal.v1.5.0-0.1657220207.p",
+            "version": "1.5.0+0.1657220207.p"
+          },
+          {
+            "name": "web-terminal.v1.5.0",
+            "version": "1.5.0"
+          },
+          {
+            "name": "web-terminal.v1.4.0",
+            "version": "1.4.0"
+          },
+          {
+            "name": "web-terminal.v1.3.0",
+            "version": "1.3.0"
+          }
+        ]
+      }
+    ]
+  }
+}
