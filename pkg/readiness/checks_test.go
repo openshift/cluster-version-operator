@@ -28,6 +28,7 @@ func newFakeDynamicClient(objects ...runtime.Object) *dynamicfake.FakeDynamicCli
 		GVRInstallPlan:       "InstallPlanList",
 		GVRPackageManifest:   "PackageManifestList",
 		GVRAPIRequestCount:   "APIRequestCountList",
+		GVREndpointSlice:     "EndpointSliceList",
 	}
 	for gvr, listKind := range gvrs {
 		gvk := schema.GroupVersionKind{Group: gvr.Group, Version: gvr.Version, Kind: listKind}
