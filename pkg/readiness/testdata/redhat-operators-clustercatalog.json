@@ -1,0 +1,44 @@
+{
+  "apiVersion": "olm.operatorframework.io/v1",
+  "kind": "ClusterCatalog",
+  "metadata": {
+    "name": "openshift-redhat-operators",
+    "labels": {
+      "olm.operatorframework.io/metadata.name": "openshift-redhat-operators"
+    }
+  },
+  "spec": {
+    "availabilityMode": "Available",
+    "priority": -100,
+    "source": {
+      "image": {
+        "pollIntervalMinutes": 10,
+        "ref": "registry.redhat.io/redhat/redhat-operator-index:v5.0"
+      },
+      "type": "Image"
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T12:46:02Z",
+        "message": "Successfully unpacked and stored content from resolved source",
+        "observedGeneration": 1,
+        "reason": "Succeeded",
+        "status": "True",
+        "type": "Progressing"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T12:46:02Z",
+        "message": "Serving desired content from resolved source",
+        "observedGeneration": 1,
+        "reason": "Available",
+        "status": "True",
+        "type": "Serving"
+      }
+    ],
+    "urls": {
+      "base": "https://catalogd-service.openshift-catalogd.svc/catalogs/openshift-redhat-operators"
+    }
+  }
+}
