@@ -1,0 +1,26 @@
+{
+  "apiVersion": "operators.coreos.com/v1alpha1",
+  "kind": "CatalogSource",
+  "metadata": {
+    "name": "redhat-operators",
+    "namespace": "openshift-marketplace"
+  },
+  "spec": {
+    "sourceType": "grpc",
+    "priority": -100,
+    "address": null
+  },
+  "status": {
+    "connectionState": {
+      "address": "redhat-operators.openshift-marketplace.svc:50051",
+      "lastObservedState": "READY"
+    },
+    "registryService": {
+      "createdAt": "2026-12-11T15:33:56Z",
+      "port": "50051",
+      "protocol": "grpc",
+      "serviceName": "redhat-operators",
+      "serviceNamespace": "openshift-marketplace"
+    }
+  }
+}
