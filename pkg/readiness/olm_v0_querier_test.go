@@ -2,7 +2,6 @@ package readiness
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"reflect"
 	"testing"
@@ -15,7 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
-// loadObject reads a captured cluster object fixture.
+// loadObject reads a captured cluster object fixture. Numbers decode as int64, as from the API server.
 func loadObject(t *testing.T, path string) *unstructured.Unstructured {
 	t.Helper()
 	data, err := os.ReadFile(path)
@@ -23,7 +22,7 @@ func loadObject(t *testing.T, path string) *unstructured.Unstructured {
 		t.Fatal(err)
 	}
 	obj := &unstructured.Unstructured{}
-	if err := json.Unmarshal(data, &obj.Object); err != nil {
+	if err := obj.UnmarshalJSON(data); err != nil {
 		t.Fatal(err)
 	}
 	return obj

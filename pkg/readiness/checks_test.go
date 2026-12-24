@@ -27,6 +27,9 @@ func newFakeDynamicClient(objects ...runtime.Object) *dynamicfake.FakeDynamicCli
 		GVRCSV:               "ClusterServiceVersionList",
 		GVRInstallPlan:       "InstallPlanList",
 		GVRPackageManifest:   "PackageManifestList",
+		GVRCatalogSource:     "CatalogSourceList",
+		GVRClusterExtension:  "ClusterExtensionList",
+		GVRClusterCatalog:    "ClusterCatalogList",
 		GVRAPIRequestCount:   "APIRequestCountList",
 		GVREndpointSlice:     "EndpointSliceList",
 	}

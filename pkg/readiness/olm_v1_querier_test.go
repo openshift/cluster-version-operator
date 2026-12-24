@@ -44,7 +44,7 @@ func readFixture(t *testing.T, name string) string {
 
 // myMirrorClusterCatalog returns a Serving ClusterCatalog "my-mirror" with priority 0, served by the same catalogd.
 func myMirrorClusterCatalog(t *testing.T) *unstructured.Unstructured {
-	cc := loadUnstructured(t, "redhat-operators-clustercatalog.json")
+	cc := loadObject(t, "testdata/redhat-operators-clustercatalog.json")
 	cc.SetName("my-mirror")
 	cc.SetLabels(map[string]string{catalogNameLabel: "my-mirror"})
 	_ = unstructured.SetNestedField(cc.Object, int64(0), "spec", "priority")

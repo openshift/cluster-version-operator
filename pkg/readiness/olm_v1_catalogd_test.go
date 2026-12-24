@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -30,20 +29,6 @@ const (
 	catalogdNamespace = "openshift-catalogd"
 	redhatAllPath     = "/catalogs/openshift-redhat-operators/api/v1/all"
 )
-
-// loadUnstructured reads a cluster object fixture from testdata. Numbers decode as int64, as from the API server.
-func loadUnstructured(t *testing.T, name string) *unstructured.Unstructured {
-	t.Helper()
-	data, err := os.ReadFile("testdata/" + name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	u := &unstructured.Unstructured{}
-	if err := u.UnmarshalJSON(data); err != nil {
-		t.Fatal(err)
-	}
-	return u
-}
 
 // servingCert returns a self-signed certificate for the catalogd Service name and its PEM, standing in for the service CA.
 func servingCert(t *testing.T) (tls.Certificate, string) {
@@ -166,8 +151,8 @@ func serviceCAConfigMapObject(caPEM string) *unstructured.Unstructured {
 // catalogdObjects returns the real ClusterCatalog and Service fixtures plus the service CA ConfigMap and the given EndpointSlices.
 func catalogdObjects(t *testing.T, caPEM string, slices ...*unstructured.Unstructured) []runtime.Object {
 	objs := []runtime.Object{
-		loadUnstructured(t, "redhat-operators-clustercatalog.json"),
-		loadUnstructured(t, "catalogd-service.json"),
+		loadObject(t, "testdata/redhat-operators-clustercatalog.json"),
+		loadObject(t, "testdata/catalogd-service.json"),
 		serviceCAConfigMapObject(caPEM),
 	}
 	for _, s := range slices {

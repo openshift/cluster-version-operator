@@ -245,6 +245,17 @@ func installedLifecycleVersion(installedVersion, pkg string, data CatalogData) *
 	return nil
 }
 
+// LifecycleChecked reports whether at least one of the operator's catalogs answered for the package without a catalog or
+// package error, whether or not it had lifecycle data. It is meant for the operators_checked summary counters.
+func LifecycleChecked(pkg string, catalogs []CatalogSourceInfo, data CatalogData) bool {
+	for _, c := range filterCatalogs(data, catalogs).Catalogs {
+		if c.Error == "" && c.Packages[pkg].Error == "" {
+			return true
+		}
+	}
+	return false
+}
+
 // LifecycleUnavailable reports whether the catalogs had no lifecycle phases for the installed version.
 // It is meant for the lifecycle_unavailable summary counters.
 func LifecycleUnavailable(lc *Lifecycle) bool {

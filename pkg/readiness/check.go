@@ -66,13 +66,13 @@ const (
 //   - everything else: gathers NEW data that CVO doesn't already track
 var AllChecks = func() []Check {
 	return []Check{
-		&ClusterConditionsCheck{},    // reads existing CVO conditions — no duplication
-		&OperatorHealthCheck{},       // per-CO detail + MCPs (CVO only aggregates)
-		&APIDeprecationsCheck{},      // new: deprecated API usage
-		&NodeCapacityCheck{},         // new: node readiness and headroom
-		&PDBDrainCheck{},             // new: PDB drain blockers
-		&EtcdHealthCheck{},           // new: deep etcd health (beyond CO condition)
-		&OLMOperatorLifecycleCheck{}, // new: OLM operator lifecycle (OCPSTRAT-2618)
+		&ClusterConditionsCheck{},      // reads existing CVO conditions — no duplication
+		&OperatorHealthCheck{},         // per-CO detail + MCPs (CVO only aggregates)
+		&APIDeprecationsCheck{},        // new: deprecated API usage
+		&NodeCapacityCheck{},           // new: node readiness and headroom
+		&PDBDrainCheck{},               // new: PDB drain blockers
+		&EtcdHealthCheck{},             // new: deep etcd health (beyond CO condition)
+		NewOLMOperatorLifecycleCheck(), // new: OLM operator lifecycle (OCPSTRAT-2618)
 		// Known issues (Jira/KB) are NOT checked here — the agent uses its
 		// redhat-support skill to query contextually based on readiness findings.
 	}
