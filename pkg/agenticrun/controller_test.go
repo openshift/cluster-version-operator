@@ -54,7 +54,6 @@ func testExpectedSpec(request string) agenticrunv1alpha1.AgenticRunSpec {
 					Image: testSkillsImage,
 					Paths: []string{
 						"/skills/cluster-update/cluster-update-advisor",
-						"/skills/cluster-update/product-lifecycle",
 					},
 				},
 			},

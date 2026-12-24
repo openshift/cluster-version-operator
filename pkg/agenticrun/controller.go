@@ -37,9 +37,9 @@ var prompt string = `You are an OpenShift upgrade advisor and planner. Analyze t
 
 The request contains a "Cluster Readiness Data" section with a JSON block. This was collected by the Cluster Version Operator — do not re-collect it. Parse the JSON, evaluate each check's results, and classify findings as blockers, warnings, or informational.
 
-Use the cluster-update-advisor skill for the decision framework and blocker classification rules. When findings need deeper investigation, use prometheus metrics and product-lifecycle skills.
+Use the cluster-update-advisor skill for the decision framework and blocker classification rules. When findings need deeper investigation, use prometheus metrics.
 
-When the readiness data includes olm_operator_lifecycle results, use the product-lifecycle skill to cross-reference each operator's package name against the Red Hat Product Life Cycle API. Report support phase, EOL dates, and OCP compatibility from Product Lifecycle alongside the OLM data.
+When the readiness data includes olm_operator_lifecycle results, use each operator's lifecycle block, read from its OLM catalog: status is the current support phase, compatibility is the installed version's support for the target OpenShift version, ocp_versions and phases give the supported OpenShift versions and phase dates, and available_versions lists the upgrade candidates with their channels and catalog. Report support phase, end-of-life dates, and OpenShift compatibility from this data. A catalog error or an unknown compatibility means the lifecycle data is missing, not that the operator is unsupported.
 
 Use the cluster-update-advisor skill to produce a remediation plan for upgrading the cluster, including OLM operator upgrades before the platform upgrade. If the upgrade is not feasible and no viable remediation path exists, explain why in the diagnosis instead of producing a plan.
 
@@ -483,7 +483,6 @@ func getAgenticRun(namespace, currentVersion, targetVersion, channel, updateKind
 						Image: skillsImage,
 						Paths: []string{
 							"/skills/cluster-update/cluster-update-advisor",
-							"/skills/cluster-update/product-lifecycle",
 						},
 					},
 				},
