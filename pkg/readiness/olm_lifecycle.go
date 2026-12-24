@@ -226,6 +226,7 @@ func (c *OLMOperatorLifecycleCheck) Run(ctx context.Context, dc dynamic.Interfac
 		SectionError(&sectionErrors, "catalogsources", v0Err)
 		summary["operators_checked"] = v0Counts.checked
 		summary["lifecycle_unavailable"] = v0Counts.unavailable
+		summary["incompatible_with_target"] = incompatibleWithTarget + v0Counts.incompatible
 	}
 	if c.newV1Querier != nil {
 		operators = append(operators, v1.entries...)

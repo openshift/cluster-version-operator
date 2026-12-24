@@ -7,9 +7,10 @@ import (
 	"k8s.io/client-go/dynamic"
 )
 
-// lifecycleCounts are the lifecycle summary counters of one OLM version.
+// lifecycleCounts are the lifecycle summary counters of one OLM version. Incompatible counts only the OLMv0 operators
+// found incompatible from lifecycle data and not already from olm.maxOpenShiftVersion.
 type lifecycleCounts struct {
-	checked, unavailable int
+	checked, unavailable, incompatible int
 }
 
 // add counts one operator's lifecycle block.
@@ -23,6 +24,7 @@ func (n *lifecycleCounts) add(lc *Lifecycle, pkg string, catalogs []CatalogSourc
 }
 
 // addV0Lifecycle adds a lifecycle block to each Subscription entry, read only from the Subscription's own catalog.
+// An entry whose lifecycle is unsupported on the target is marked incompatible with it, as with OLMv1.
 // Every catalog is queried in one call. A failure to list CatalogSources only loses the catalog priorities; it is returned
 // so the check can report it.
 func (c *OLMOperatorLifecycleCheck) addV0Lifecycle(ctx context.Context, dc dynamic.Interface, entries []map[string]any, target string) (lifecycleCounts, error) {
@@ -54,6 +56,10 @@ func (c *OLMOperatorLifecycleCheck) addV0Lifecycle(ctx context.Context, dc dynam
 		lc := BuildLifecycle(version, target, pkg, own, data, now)
 		e["lifecycle"] = lc
 		counts.add(lc, pkg, own, data)
+		if lc.Compatibility == CompatibilityUnsupported && e["compatible_with_target"] != false {
+			e["compatible_with_target"] = false
+			counts.incompatible++
+		}
 	}
 	return counts, err
 }

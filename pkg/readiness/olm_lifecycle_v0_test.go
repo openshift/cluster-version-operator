@@ -122,6 +122,48 @@ func TestOLMv0LifecycleCounters(t *testing.T) {
 	}
 }
 
+// An operator is incompatible with the target if its lifecycle is unsupported there or its CSV's
+// olm.maxOpenShiftVersion is below it, and it is counted once when both say so. The sample lifecycle lists only OCP 5.0.
+func TestOLMv0LifecycleIncompatibleWithTarget(t *testing.T) {
+	maxOCP50 := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "packages.operators.coreos.com/v1", "kind": "PackageManifest",
+		"metadata": map[string]any{"name": "example-operator", "namespace": "openshift-marketplace"},
+		"status": map[string]any{"channels": []any{map[string]any{
+			"name":           "stable",
+			"currentCSVDesc": map[string]any{"annotations": map[string]any{"olm.maxOpenShiftVersion": "5.0"}},
+		}}},
+	}}
+	tests := []struct {
+		name       string
+		target     string
+		maxOCP     bool
+		wantCompat any
+		wantCount  int
+	}{
+		{name: "lifecycle supported", target: "5.0.3", wantCompat: nil, wantCount: 0},
+		{name: "lifecycle unsupported", target: "5.1.0", wantCompat: false, wantCount: 1},
+		{name: "lifecycle unsupported and above maxOpenShiftVersion", target: "5.1.0", maxOCP: true, wantCompat: false, wantCount: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			objs := exampleSubscription("openshift-operators", "redhat-operators", "openshift-marketplace")
+			if tt.maxOCP {
+				objs = append(objs, maxOCP50)
+			}
+			result, err := lifecycleCheck(&fakeQuerier{data: sampleCatalogData()}).Run(context.Background(), newFakeDynamicClient(objs...), "5.0.0", tt.target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			entry := result["operators"].([]map[string]any)[0]
+			summary := result["summary"].(map[string]any)
+			if entry["compatible_with_target"] != tt.wantCompat || summary["incompatible_with_target"] != tt.wantCount {
+				t.Errorf("compatible_with_target = %v, incompatible_with_target = %v; want %v, %d",
+					entry["compatible_with_target"], summary["incompatible_with_target"], tt.wantCompat, tt.wantCount)
+			}
+		})
+	}
+}
+
 // Two Subscriptions to the same package from different catalogs: each one reads only its own catalog, in one query.
 func TestOLMv0LifecycleOwnCatalogOnly(t *testing.T) {
 	mirror := CatalogSourceInfo{Name: "my-mirror", Namespace: "openshift-marketplace"}
