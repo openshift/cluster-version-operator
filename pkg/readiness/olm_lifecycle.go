@@ -3,11 +3,12 @@ package readiness
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"sync"
+	"time"
 
 	semver "github.com/blang/semver/v4"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/dynamic"
 )
@@ -22,7 +23,23 @@ const (
 // by correlating Subscriptions, ClusterServiceVersions, InstallPlans, and PackageManifests.
 // This data supports the Operator Update Planner (OCPSTRAT-2618) by providing per-operator
 // installed version, OCP compatibility, update policy, pending upgrades, and channel info.
-type OLMOperatorLifecycleCheck struct{}
+// When the OLMv0 querier is set, each Subscription also gets a lifecycle block read from its catalog.
+// When the OLMv1 querier is set, ClusterExtensions are reported too, with lifecycle blocks from their ClusterCatalogs.
+// The zero value collects neither.
+type OLMOperatorLifecycleCheck struct {
+	newV0Querier func(dynamic.Interface) OLMCatalogQuerier
+	newV1Querier func(dynamic.Interface) OLMCatalogQuerier
+	now          func() time.Time
+}
+
+// NewOLMOperatorLifecycleCheck returns the check with lifecycle data read from the cluster's catalogs.
+func NewOLMOperatorLifecycleCheck() *OLMOperatorLifecycleCheck {
+	return &OLMOperatorLifecycleCheck{
+		newV0Querier: func(dc dynamic.Interface) OLMCatalogQuerier { return NewOLMv0Querier(dc) },
+		newV1Querier: func(dc dynamic.Interface) OLMCatalogQuerier { return NewOLMv1Querier(dc) },
+		now:          time.Now,
+	}
+}
 
 func (c *OLMOperatorLifecycleCheck) Name() string { return "olm_operator_lifecycle" }
 
@@ -30,13 +47,14 @@ func (c *OLMOperatorLifecycleCheck) Run(ctx context.Context, dc dynamic.Interfac
 	result := map[string]any{}
 	var sectionErrors []map[string]any
 
-	// Subscriptions are the anchor — fail hard if unavailable.
+	// Subscriptions are the anchor of the OLMv0 entries. Without the Subscription API (the OLMv0 capability disabled)
+	// there are no OLMv0 operators; any other list failure is a section error, so OLMv1 operators are still reported.
 	subs, err := ListResources(ctx, dc, GVRSubscription, "")
-	if err != nil {
-		return nil, fmt.Errorf("failed to list subscriptions: %w", err)
+	if err != nil && !apierrors.IsNotFound(err) {
+		SectionError(&sectionErrors, "subscriptions", err)
 	}
 
-	// Fetch CSVs and PackageManifests concurrently; both are independent.
+	// Fetch CSVs and PackageManifests concurrently; both are independent. Not needed without Subscriptions.
 	var (
 		csvs         []unstructured.Unstructured
 		pkgManifests []unstructured.Unstructured
@@ -44,16 +62,18 @@ func (c *OLMOperatorLifecycleCheck) Run(ctx context.Context, dc dynamic.Interfac
 		pkgErr       error
 		fetchWG      sync.WaitGroup
 	)
-	fetchWG.Add(2)
-	go func() {
-		defer fetchWG.Done()
-		csvs, csvErr = ListResources(ctx, dc, GVRCSV, "")
-	}()
-	go func() {
-		defer fetchWG.Done()
-		pkgManifests, pkgErr = ListResources(ctx, dc, GVRPackageManifest, "")
-	}()
-	fetchWG.Wait()
+	if len(subs) > 0 {
+		fetchWG.Add(2)
+		go func() {
+			defer fetchWG.Done()
+			csvs, csvErr = ListResources(ctx, dc, GVRCSV, "")
+		}()
+		go func() {
+			defer fetchWG.Done()
+			pkgManifests, pkgErr = ListResources(ctx, dc, GVRPackageManifest, "")
+		}()
+		fetchWG.Wait()
+	}
 
 	if csvErr != nil {
 		SectionError(&sectionErrors, "clusterserviceversions", csvErr)
@@ -78,8 +98,9 @@ func (c *OLMOperatorLifecycleCheck) Run(ctx context.Context, dc dynamic.Interfac
 
 	for _, sub := range subs {
 		entry := map[string]any{
-			"name":      sub.GetName(),
-			"namespace": sub.GetNamespace(),
+			"olm_version": "v0",
+			"name":        sub.GetName(),
+			"namespace":   sub.GetNamespace(),
 		}
 
 		entry["channel"] = NestedString(sub.Object, "spec", "channel")
@@ -181,13 +202,44 @@ func (c *OLMOperatorLifecycleCheck) Run(ctx context.Context, dc dynamic.Interfac
 		operators = append(operators, entry)
 	}
 
-	result["operators"] = operators
-	result["summary"] = map[string]any{
+	summary := map[string]any{
 		"total_operators":          len(subs),
 		"pending_upgrades":         pendingUpgradeCount,
 		"manual_approval":          manualApprovalCount,
 		"incompatible_with_target": incompatibleWithTarget,
 	}
+	// OLMv0 lifecycle data and OLMv1 operators are collected concurrently; each is bounded by its querier's catalog timeout.
+	var (
+		v0Counts lifecycleCounts
+		v0Err    error
+		v1       v1Operators
+		wg       sync.WaitGroup
+	)
+	if c.newV0Querier != nil {
+		wg.Go(func() { v0Counts, v0Err = c.addV0Lifecycle(ctx, dc, operators, target) })
+	}
+	if c.newV1Querier != nil {
+		wg.Go(func() { v1 = c.collectV1Operators(ctx, dc, current, target) })
+	}
+	wg.Wait()
+	if c.newV0Querier != nil {
+		SectionError(&sectionErrors, "catalogsources", v0Err)
+		summary["operators_checked"] = v0Counts.checked
+		summary["lifecycle_unavailable"] = v0Counts.unavailable
+		summary["incompatible_with_target"] = incompatibleWithTarget + v0Counts.incompatible
+	}
+	if c.newV1Querier != nil {
+		operators = append(operators, v1.entries...)
+		sectionErrors = append(sectionErrors, v1.errors...)
+		summary["total_operators_v1"] = len(v1.entries)
+		summary["pending_upgrades_v1"] = v1.pending
+		summary["incompatible_with_target_v1"] = v1.incompatible
+		summary["operators_checked_v1"] = v1.counts.checked
+		summary["lifecycle_unavailable_v1"] = v1.counts.unavailable
+	}
+
+	result["operators"] = operators
+	result["summary"] = summary
 
 	if len(sectionErrors) > 0 {
 		result["errors"] = sectionErrors

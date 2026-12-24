@@ -1265,6 +1265,10 @@ func newFakeDynamicClient(objects ...runtime.Object) *dynamicfake.FakeDynamicCli
 		readiness.GVRCSV:               "ClusterServiceVersionList",
 		readiness.GVRInstallPlan:       "InstallPlanList",
 		readiness.GVRPackageManifest:   "PackageManifestList",
+		readiness.GVRCatalogSource:     "CatalogSourceList",
+		readiness.GVRClusterExtension:  "ClusterExtensionList",
+		readiness.GVRClusterCatalog:    "ClusterCatalogList",
+		readiness.GVREndpointSlice:     "EndpointSliceList",
 		readiness.GVRAPIRequestCount:   "APIRequestCountList",
 	}
 	for gvr, listKind := range gvrs {

@@ -1,0 +1,19 @@
+{
+  "apiVersion": "v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "redhat-operators",
+    "namespace": "openshift-marketplace"
+  },
+  "spec": {
+    "clusterIP": "172.30.198.36",
+    "ports": [
+      {
+        "name": "grpc",
+        "port": 50051,
+        "protocol": "TCP",
+        "targetPort": 50051
+      }
+    ]
+  }
+}
