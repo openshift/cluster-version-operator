@@ -124,18 +124,24 @@ func TestTargetCompatibility(t *testing.T) {
 }
 
 func TestAvailableVersions(t *testing.T) {
-	lc := &LifecyclePackage{Versions: []LifecycleVersion{{
-		Name:                  "1.1",
-		Phases:                []LifecyclePhase{{Name: "Full Support", StartDate: "2026-11-17", EndDate: "2027-11-17"}},
-		PlatformCompatibility: []LifecyclePlatform{{Name: "openshift", Versions: []string{"5.0"}}},
-	}}}
+	lc := &LifecyclePackage{Versions: []LifecycleVersion{
+		{
+			Name:                  "1.1",
+			Phases:                []LifecyclePhase{{Name: "Full Support", StartDate: "2026-11-17", EndDate: "2027-11-17"}},
+			PlatformCompatibility: []LifecyclePlatform{{Name: "openshift", Versions: []string{"5.0"}}},
+		},
+		{Name: "1.2", PlatformCompatibility: []LifecyclePlatform{{Name: "openshift", Versions: []string{"4.22"}}}},
+	}}
 	data := CatalogData{Catalogs: []CatalogResult{
 		{
 			Catalog: CatalogSourceInfo{Name: "redhat-operators", Namespace: "openshift-marketplace", Priority: -100},
 			Packages: map[string]PackageData{"example-operator": {
 				Lifecycle: lc,
 				Bundles: []Bundle{
+					{Name: "example-operator-v1.0.0", Version: "1.0.0", Channels: []string{"stable"}},
 					{Name: "example-operator-v1.1.0", Version: "1.1.0", Channels: []string{"stable"}},
+					{Name: "example-operator-v1.1.1", Version: "1.1.1+build.2", Channels: []string{"stable"}},
+					{Name: "example-operator-v1.2.0", Version: "1.2.0", Channels: []string{"stable"}},
 					{Name: "example-operator-v2.0.0", Version: "2.0.0"},
 				},
 			}},
@@ -144,43 +150,50 @@ func TestAvailableVersions(t *testing.T) {
 		{Catalog: CatalogSourceInfo{Name: "other", Namespace: "openshift-marketplace"}, Packages: map[string]PackageData{"unrelated": {}}},
 		{Catalog: CatalogSourceInfo{Name: "certified"}, Packages: map[string]PackageData{"example-operator": {Error: "unsupported endpoint"}}},
 	}}
-
-	got := availableVersions("example-operator", data)
-	want := []AvailableCatalog{
-		{
-			Catalog: "redhat-operators", CatalogNamespace: "openshift-marketplace", CatalogPriority: -100,
-			Versions: []AvailableVersion{
-				{
-					Version: "1.1.0", Name: "example-operator-v1.1.0", Channels: []string{"stable"},
-					Phases:        []PhaseInfo{{Name: "Full Support", StartDate: "2026-11-17", EndDate: "2027-11-17"}},
-					Compatibility: []CompatibilityInfo{{Name: "openshift", Versions: []string{"5.0"}}},
-				},
-				{Version: "2.0.0", Name: "example-operator-v2.0.0", Channels: []string{}, Error: "no lifecycle data for version 2.0.0"},
-			},
-		},
+	v111 := AvailableVersion{Version: "1.1.1+build.2", Name: "example-operator-v1.1.1", Channels: []string{"stable"}, Status: "Full Support", Compatibility: CompatibilitySupported}
+	v200 := AvailableVersion{Version: "2.0.0", Name: "example-operator-v2.0.0", Channels: []string{}, Compatibility: CompatibilityUnknown}
+	others := []AvailableCatalog{
 		{Catalog: "broken", CatalogNamespace: "openshift-marketplace", Error: "connection refused"},
 		{Catalog: "certified", Error: "unsupported endpoint"},
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("got %+v\nwant %+v", got, want)
+	tests := []struct {
+		name, installed string
+		want            []AvailableVersion
+	}{
+		// 1.0.0 and 1.1.0 are not newer; 1.2.0 is unsupported on 5.0; 2.0.0 has no lifecycle data, so it is unknown.
+		{name: "newer and not unsupported", installed: "1.1.0", want: []AvailableVersion{v111, v200}},
+		{name: "installed version unknown", installed: ""},
+		{name: "installed is the newest", installed: "2.0.0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := availableVersions(tt.installed, "5.0.3", "example-operator", data, testNow)
+			want := append([]AvailableCatalog{{Catalog: "redhat-operators", CatalogNamespace: "openshift-marketplace", CatalogPriority: -100, Versions: tt.want}}, others...)
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("got  %+v\nwant %+v", got, want)
+			}
+		})
 	}
 }
 
-// sampleLifecycleJSON is the OLMv0 lifecycle block from the OTA-2191 sample readiness JSON.
+// sampleLifecycleJSON is the OLMv0 lifecycle block of the OTA-2191 sample readiness JSON, as trimmed by OTA-2193:
+// the installed version's OpenShift versions are added, and available_versions lists only upgrade candidates, each
+// with its current phase and target compatibility instead of the full phase and compatibility lists.
 const sampleLifecycleJSON = `{
   "status": "Full Support",
   "compatibility": "supported",
+  "ocp_versions": ["5.0"],
   "phases": [{"name": "Full Support", "start_date": "2026-11-17", "end_date": "2027-11-17"}],
   "available_versions": [{
     "catalog": "redhat-operators",
     "catalog_namespace": "openshift-marketplace",
     "catalog_priority": -100,
     "versions": [{
-      "version": "1.1.0",
-      "name": "example-operator-v1.1.0",
+      "version": "1.1.1",
+      "name": "example-operator-v1.1.1",
       "channels": ["stable"],
-      "phases": [{"name": "Full Support", "start_date": "2026-11-17", "end_date": "2027-11-17"}],
-      "compatibility": [{"name": "openshift", "versions": ["5.0"]}]
+      "status": "Full Support",
+      "compatibility": "supported"
     }]
   }]
 }`
@@ -194,7 +207,10 @@ func sampleCatalogData() CatalogData {
 	return CatalogData{Catalogs: []CatalogResult{{
 		Catalog: redhatOperators,
 		Packages: map[string]PackageData{"example-operator": {
-			Bundles: []Bundle{{Name: "example-operator-v1.1.0", Version: "1.1.0", Channels: []string{"stable"}}},
+			Bundles: []Bundle{
+				{Name: "example-operator-v1.1.0", Version: "1.1.0", Channels: []string{"stable"}},
+				{Name: "example-operator-v1.1.1", Version: "1.1.1", Channels: []string{"stable"}},
+			},
 			Lifecycle: &LifecyclePackage{Schema: LifecycleSchema, Package: "example-operator", Versions: []LifecycleVersion{{
 				Name:                  "1.1",
 				Phases:                []LifecyclePhase{{Name: "Full Support", StartDate: "2026-11-17", EndDate: "2027-11-17"}},

@@ -128,8 +128,9 @@ func TestOLMv1QuerierEndToEnd(t *testing.T) {
 			t.Errorf("status %q compatibility %q, want Full support / supported", lc.Status, lc.Compatibility)
 		}
 		if len(lc.AvailableVersions) != 1 || lc.AvailableVersions[0].Catalog != "openshift-redhat-operators" ||
-			lc.AvailableVersions[0].CatalogPriority != -100 || len(lc.AvailableVersions[0].Versions) != 3 {
-			t.Errorf("available versions = %+v, want only openshift-redhat-operators (-100) with 3 versions", lc.AvailableVersions)
+			lc.AvailableVersions[0].CatalogPriority != -100 || len(lc.AvailableVersions[0].Versions) != 0 {
+			// 1.18.1 is the newest bundle, so there is no upgrade candidate.
+			t.Errorf("available versions = %+v, want only openshift-redhat-operators (-100), with no candidate newer than 1.18.1", lc.AvailableVersions)
 		}
 	})
 

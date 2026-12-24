@@ -107,14 +107,16 @@ func targetCompatibility(v *LifecycleVersion, target string) string {
 }
 
 // Lifecycle is the per-operator "lifecycle" block of the olm_operator_lifecycle readiness output.
+// Status, Compatibility, OCPVersions and Phases describe the installed version; AvailableVersions lists upgrade candidates.
 type Lifecycle struct {
 	Status            string             `json:"status"`
 	Compatibility     string             `json:"compatibility"`
+	OCPVersions       []string           `json:"ocp_versions"`
 	Phases            []PhaseInfo        `json:"phases"`
 	AvailableVersions []AvailableCatalog `json:"available_versions"`
 }
 
-// AvailableCatalog lists a package's bundles in one catalog. Error reports a catalog or package failure.
+// AvailableCatalog lists a package's upgrade candidates in one catalog. Error reports a catalog or package failure.
 type AvailableCatalog struct {
 	Catalog          string             `json:"catalog"`
 	CatalogNamespace string             `json:"catalog_namespace,omitempty"`
@@ -123,14 +125,14 @@ type AvailableCatalog struct {
 	Versions         []AvailableVersion `json:"versions,omitempty"`
 }
 
-// AvailableVersion is one bundle with its lifecycle phases and platform compatibility.
+// AvailableVersion is one upgrade candidate: a bundle with its current lifecycle phase (Status) and its
+// compatibility with the target OpenShift version (supported or unknown; unsupported bundles are not listed).
 type AvailableVersion struct {
-	Version       string              `json:"version"`
-	Name          string              `json:"name"`
-	Channels      []string            `json:"channels"`
-	Error         string              `json:"error,omitempty"`
-	Phases        []PhaseInfo         `json:"phases,omitempty"`
-	Compatibility []CompatibilityInfo `json:"compatibility,omitempty"`
+	Version       string   `json:"version"`
+	Name          string   `json:"name"`
+	Channels      []string `json:"channels"`
+	Status        string   `json:"status,omitempty"`
+	Compatibility string   `json:"compatibility"`
 }
 
 // PhaseInfo is a lifecycle phase in readiness output form.
@@ -138,12 +140,6 @@ type PhaseInfo struct {
 	Name      string `json:"name"`
 	StartDate string `json:"start_date,omitempty"`
 	EndDate   string `json:"end_date,omitempty"`
-}
-
-// CompatibilityInfo lists the platform versions (e.g. openshift 5.0) a bundle supports.
-type CompatibilityInfo struct {
-	Name     string   `json:"name"`
-	Versions []string `json:"versions"`
 }
 
 // toPhaseInfos converts catalog lifecycle phases into readiness output form.
@@ -155,18 +151,26 @@ func toPhaseInfos(phases []LifecyclePhase) []PhaseInfo {
 	return out
 }
 
-// toCompatibilityInfos converts catalog platform compatibility into readiness output form.
-func toCompatibilityInfos(platforms []LifecyclePlatform) []CompatibilityInfo {
-	out := make([]CompatibilityInfo, 0, len(platforms))
-	for _, p := range platforms {
-		out = append(out, CompatibilityInfo(p))
+// openShiftVersions returns the OpenShift versions a lifecycle version lists; never nil.
+func openShiftVersions(v *LifecycleVersion) []string {
+	out := []string{}
+	if v == nil {
+		return out
+	}
+	for _, p := range v.PlatformCompatibility {
+		if p.Name == platformOpenShift {
+			out = append(out, p.Versions...)
+		}
 	}
 	return out
 }
 
-// availableVersions lists the package's bundles per catalog, with lifecycle data matched by major.minor.
+// availableVersions lists the package's upgrade candidates per catalog: bundles newer than the installed version that
+// are not known to be unsupported on the target. Without a valid installed version (not installed yet, or its CSV is
+// missing) nothing counts as newer, so no candidates are listed.
 // Catalogs that failed are listed with their error; catalogs without the package are skipped.
-func availableVersions(pkg string, data CatalogData) []AvailableCatalog {
+func availableVersions(installedVersion, target, pkg string, data CatalogData, now time.Time) []AvailableCatalog {
+	installed, installedErr := semver.ParseTolerant(installedVersion)
 	out := []AvailableCatalog{}
 	for _, c := range data.Catalogs {
 		entry := AvailableCatalog{Catalog: c.Catalog.Name, CatalogNamespace: c.Catalog.Namespace, CatalogPriority: c.Catalog.Priority}
@@ -181,24 +185,23 @@ func availableVersions(pkg string, data CatalogData) []AvailableCatalog {
 		}
 		entry.Error = pd.Error
 		for _, b := range pd.Bundles {
-			entry.Versions = append(entry.Versions, availableVersion(b, pd.Lifecycle))
+			if v, err := semver.ParseTolerant(b.Version); installedErr != nil || err != nil || !v.GT(installed) {
+				continue
+			}
+			lv := findLifecycleVersion(pd.Lifecycle, b.Version)
+			compat := targetCompatibility(lv, target)
+			if compat == CompatibilityUnsupported {
+				continue
+			}
+			av := AvailableVersion{Version: b.Version, Name: b.Name, Channels: append([]string{}, b.Channels...), Compatibility: compat}
+			if lv != nil {
+				av.Status = currentPhase(lv.Phases, now)
+			}
+			entry.Versions = append(entry.Versions, av)
 		}
 		out = append(out, entry)
 	}
 	return out
-}
-
-// availableVersion builds one bundle entry, recording an error when the catalog has no lifecycle data for it.
-func availableVersion(b Bundle, lc *LifecyclePackage) AvailableVersion {
-	av := AvailableVersion{Version: b.Version, Name: b.Name, Channels: append([]string{}, b.Channels...)}
-	lv := findLifecycleVersion(lc, b.Version)
-	if lv == nil {
-		av.Error = fmt.Sprintf("no lifecycle data for version %s", b.Version)
-		return av
-	}
-	av.Phases = toPhaseInfos(lv.Phases)
-	av.Compatibility = toCompatibilityInfos(lv.PlatformCompatibility)
-	return av
 }
 
 // BuildLifecycle builds the lifecycle block for an installed operator from catalog query results.
@@ -211,8 +214,9 @@ func BuildLifecycle(installedVersion, target, pkg string, catalogs []CatalogSour
 	lv := installedLifecycleVersion(installedVersion, pkg, data)
 	lc := &Lifecycle{
 		Compatibility:     targetCompatibility(lv, target),
+		OCPVersions:       openShiftVersions(lv),
 		Phases:            []PhaseInfo{},
-		AvailableVersions: availableVersions(pkg, data),
+		AvailableVersions: availableVersions(installedVersion, target, pkg, data, now),
 	}
 	if lv != nil {
 		lc.Status = currentPhase(lv.Phases, now)
