@@ -24,7 +24,6 @@ import (
 	"github.com/openshift/library-go/pkg/manifest"
 
 	"github.com/openshift/cluster-version-operator/lib/capability"
-	localmanifest "github.com/openshift/cluster-version-operator/lib/manifest"
 	"github.com/openshift/cluster-version-operator/lib/resourceread"
 	"github.com/openshift/cluster-version-operator/pkg/cincinnati"
 )
@@ -253,11 +252,11 @@ func LoadUpdate(dir, releaseImage, excludeIdentifier string, requiredFeatureSet 
 func GetImplicitlyEnabledCapabilities(updatePayloadManifests []manifest.Manifest, currentPayloadManifests []manifest.Manifest,
 	capabilities capability.ClusterCapabilities, enabledFeatureGates sets.Set[string], updateMajorVersion, currentMajorVersion *uint64) sets.Set[configv1.ClusterVersionCapability] {
 	clusterCaps := capability.GetCapabilitiesStatus(capabilities)
-	return localmanifest.GetImplicitlyEnabledCapabilities(
+	return manifest.GetImplicitlyEnabledCapabilities(
 		updatePayloadManifests,
 		currentPayloadManifests,
-		localmanifest.InclusionConfiguration{Capabilities: &clusterCaps, EnabledFeatureGates: enabledFeatureGates, MajorVersion: updateMajorVersion},
-		localmanifest.InclusionConfiguration{Capabilities: &clusterCaps, EnabledFeatureGates: enabledFeatureGates, MajorVersion: currentMajorVersion},
+		manifest.InclusionConfiguration{Capabilities: &clusterCaps, EnabledFeatureGates: enabledFeatureGates, MajorVersion: updateMajorVersion},
+		manifest.InclusionConfiguration{Capabilities: &clusterCaps, EnabledFeatureGates: enabledFeatureGates, MajorVersion: currentMajorVersion},
 		capabilities.ImplicitlyEnabled,
 	)
 }
