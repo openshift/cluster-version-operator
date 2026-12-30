@@ -209,7 +209,7 @@ github.com/openshift-eng/openshift-tests-extension/pkg/flags
 github.com/openshift-eng/openshift-tests-extension/pkg/ginkgo
 github.com/openshift-eng/openshift-tests-extension/pkg/util/sets
 github.com/openshift-eng/openshift-tests-extension/pkg/version
-# github.com/openshift/api v0.0.0-20261104183729-466bb3f06d6e
+# github.com/openshift/api v0.0.0-20261109181719-0a8bc04b7618
 ## explicit; go 1.26.0
 github.com/openshift/api
 github.com/openshift/api/annotations
@@ -292,7 +292,7 @@ github.com/openshift/api/template
 github.com/openshift/api/template/v1
 github.com/openshift/api/user
 github.com/openshift/api/user/v1
-# github.com/openshift/client-go v0.0.0-20261027103500-48133ed95dad
+# github.com/openshift/client-go v0.0.0-20261109191322-505de3dc15d7
 ## explicit; go 1.26.0
 github.com/openshift/client-go/config/applyconfigurations
 github.com/openshift/client-go/config/applyconfigurations/config/v1
@@ -355,7 +355,7 @@ github.com/openshift/client-go/security/clientset/versioned/typed/security/v1/fa
 # github.com/openshift/controller-runtime-common v0.0.0-20261008111711-8ec0dc844066
 ## explicit; go 1.26.0
 github.com/openshift/controller-runtime-common/pkg/tls
-# github.com/openshift/library-go v0.0.0-20261006114826-08c298325427
+# github.com/openshift/library-go v0.0.0-20261006114826-08c298325427 => github.com/hongkailiu/library-go v0.0.0-20261230002502-e8fccaf92949
 ## explicit; go 1.26.0
 github.com/openshift/library-go/pkg/apiserver/jsonpatch
 github.com/openshift/library-go/pkg/certs
@@ -1236,3 +1236,4 @@ sigs.k8s.io/structured-merge-diff/v6/value
 ## explicit; go 1.22
 sigs.k8s.io/yaml
 # github.com/onsi/ginkgo/v2 => github.com/openshift/onsi-ginkgo/v2 v2.6.1-0.20241205171354-8006f302fd12
+# github.com/openshift/library-go => github.com/hongkailiu/library-go v0.0.0-20261230002502-e8fccaf92949

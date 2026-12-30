@@ -11,8 +11,8 @@ require (
 	github.com/onsi/ginkgo/v2 v2.28.1
 	github.com/onsi/gomega v1.39.1
 	github.com/openshift-eng/openshift-tests-extension v0.0.0-20250220212757-b9c4d98a0c45
-	github.com/openshift/api v0.0.0-20261104183729-466bb3f06d6e
-	github.com/openshift/client-go v0.0.0-20261027103500-48133ed95dad
+	github.com/openshift/api v0.0.0-20261109181719-0a8bc04b7618
+	github.com/openshift/client-go v0.0.0-20261109191322-505de3dc15d7
 	github.com/openshift/controller-runtime-common v0.0.0-20261008111711-8ec0dc844066
 	github.com/openshift/library-go v0.0.0-20261006114826-08c298325427
 	github.com/openshift/lightspeed-agentic-operator/api v0.0.0-20260710132625-b6a3700bb634
@@ -111,3 +111,5 @@ require (
 )
 
 replace github.com/onsi/ginkgo/v2 => github.com/openshift/onsi-ginkgo/v2 v2.6.1-0.20241205171354-8006f302fd12
+
+replace github.com/openshift/library-go => github.com/hongkailiu/library-go v0.0.0-20261230002502-e8fccaf92949
